@@ -28,7 +28,7 @@ object CuteArt {
     fun artHeight(bitmap: Bitmap) = bitmap.height / S
 }
 
-class DinoTextures(res: Resources, species: Species) {
+class DinoTextures(private val res: Resources, private val species: Species) {
     private fun frame(name: String) = CuteArt.bitmap(res, "dino_${species.key}_$name")
 
     val run = listOf(frame("run_a"), frame("run_b"))
