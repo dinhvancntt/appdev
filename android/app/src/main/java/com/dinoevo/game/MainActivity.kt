@@ -460,10 +460,10 @@ class MainActivity : Activity() {
     }
 
     private fun portrait(species: Species, sizeDp: Int, grayscale: Boolean = false): ImageView {
-        val bitmap = PixelArt.bitmap(Sprites.dinoJump, PixelArt.dinoPalette(species))
+        val bitmap = DinoTextures(resources, species).jump
         val drawable = BitmapDrawable(resources, bitmap).apply {
-            isFilterBitmap = false
-            setAntiAlias(false)
+            isFilterBitmap = true
+            setAntiAlias(true)
         }
         return ImageView(this).apply {
             setImageDrawable(drawable)

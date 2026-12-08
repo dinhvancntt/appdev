@@ -44,27 +44,27 @@ enum class Species(
     REX(
         "Rex", 0, Ability.BASIC,
         "Khủng long khởi đầu. Không có kỹ năng, dùng cho Thử thách hằng ngày.",
-        rgb(0.30, 0.68, 0.38), rgb(0.72, 0.90, 0.55),
+        rgb(0.49, 0.57, 0.42), rgb(0.90, 0.70, 0.60),
     ),
     RAPTOR(
         "Raptor", 200, Ability.DOUBLE_JUMP,
         "Chạm bên phải lần nữa khi đang bay để nhảy thêm lần hai.",
-        rgb(0.22, 0.50, 0.85), rgb(0.65, 0.85, 1.00),
+        rgb(0.42, 0.60, 0.78), rgb(0.96, 0.87, 0.72),
     ),
     TRIKE(
         "Trike", 450, Ability.SMASH,
         "Va vào xương rồng hoặc đá thiên thạch sẽ húc đổ nó. Hồi chiêu 6 giây.",
-        rgb(0.88, 0.50, 0.25), rgb(1.00, 0.82, 0.55),
+        rgb(0.86, 0.56, 0.40), rgb(0.98, 0.86, 0.68),
     ),
     ANKYLO(
         "Ankylo", 800, Ability.ARMOR,
         "Có thêm 1 mạng mỗi lượt chạy.",
-        rgb(0.35, 0.55, 0.52), rgb(0.75, 0.88, 0.80),
+        rgb(0.42, 0.62, 0.60), rgb(0.92, 0.86, 0.72),
     ),
     PTERO(
         "Ptero", 1300, Ability.GLIDE,
         "Giữ bên phải khi đang rơi để lượn chậm xuống.",
-        rgb(0.68, 0.35, 0.78), rgb(0.95, 0.72, 0.92),
+        rgb(0.64, 0.50, 0.77), rgb(0.99, 0.80, 0.82),
     );
 
     /** Saved name, same raw values as the iOS app. */

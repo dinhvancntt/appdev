@@ -37,11 +37,3 @@ object PixelArt {
         return palette
     }
 }
-
-class DinoTextures(species: Species) {
-    private val palette = PixelArt.dinoPalette(species)
-    val run = listOf(Sprites.dinoRunA, Sprites.dinoRunB).map { PixelArt.bitmap(it, palette) }
-    val duck = listOf(Sprites.dinoDuckA, Sprites.dinoDuckB).map { PixelArt.bitmap(it, palette) }
-    val jump: Bitmap = PixelArt.bitmap(Sprites.dinoJump, palette)
-    val dead: Bitmap = PixelArt.bitmap(Sprites.dead(Sprites.dinoJump), palette)
-}

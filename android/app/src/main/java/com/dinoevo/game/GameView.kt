@@ -153,12 +153,11 @@ class GameView(
     private var lastMilestone = 0
 
     // Dino
-    private val outlineColor = rgb(0.10, 0.10, 0.14)
-    private val dinoTextures = DinoTextures(config.species)
-    private val runFrames = dinoTextures.run.map { outlined(it, outlineColor) }
-    private val duckFrames = dinoTextures.duck.map { outlined(it, outlineColor) }
-    private val jumpFrame = outlined(dinoTextures.jump, outlineColor)
-    private val deadFrame = outlined(dinoTextures.dead, outlineColor)
+    private val dinoTextures = DinoTextures(resources, config.species)
+    private val runFrames = dinoTextures.run
+    private val duckFrames = dinoTextures.duck
+    private val jumpFrame = dinoTextures.jump
+    private val deadFrame = dinoTextures.dead
     private var pose: Pose? = null
     private var poseStartedAt = 0.0
     private var dinoBitmap: Bitmap = jumpFrame
@@ -177,16 +176,14 @@ class GameView(
 
     // Art (obstacles and clouds are white and tinted per biome when drawn)
     private val cactusTextures = listOf(
-        PixelArt.bitmap(Sprites.cactusSmall, mapOf('#' to Color.WHITE)),
-        PixelArt.bitmap(Sprites.cactusBig, mapOf('#' to Color.WHITE)),
+        CuteArt.bitmap(resources, "cactus_small"),
+        CuteArt.bitmap(resources, "cactus_big"),
     )
-    private val birdFrames = listOf(Sprites.birdUp, Sprites.birdDown).map {
-        PixelArt.bitmap(it, mapOf('#' to Color.WHITE))
-    }
-    private val orbTexture = PixelArt.bitmap(Sprites.orb, mapOf('#' to Palette.dna, 'W' to Color.WHITE))
-    private val goldOrbTexture = PixelArt.bitmap(Sprites.orb, mapOf('#' to rgb(1.0, 0.78, 0.15), 'W' to Color.WHITE))
-    private val rockTexture = outlined(PixelArt.bitmap(ExtraSprites.rock, ExtraSprites.rockPalette), outlineColor)
-    private val cloudTexture = PixelArt.bitmap(Sprites.cloud, mapOf('#' to Color.WHITE))
+    private val birdFrames = listOf("bird_up", "bird_down").map { CuteArt.bitmap(resources, it) }
+    private val orbTexture = CuteArt.bitmap(resources, "orb_dna")
+    private val goldOrbTexture = CuteArt.bitmap(resources, "orb_gold")
+    private val rockTexture = CuteArt.bitmap(resources, "rock") // includes the 1-pixel margin
+    private val cloudTexture = CuteArt.bitmap(resources, "cloud")
 
     // Things on screen
     private val entities = mutableListOf<Entity>()
@@ -224,7 +221,7 @@ class GameView(
     private val metersExact: Double get() = distance / Tune.POINTS_PER_METER
 
     // Drawing
-    private val bitmapPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    private val bitmapPaint = Paint().apply { isFilterBitmap = true; isAntiAlias = true }
     private val obstaclePaint = TintPaint()
     private val birdPaint = TintPaint()
     private val cloudPaint = TintPaint()
@@ -246,14 +243,14 @@ class GameView(
         textSize = 17f
     }
 
-    /** Bitmap paint that tints a white sprite; only rebuilds the filter when the color changes. */
+    /** Bitmap paint that tints white art; only rebuilds the filter when the color changes. */
     private class TintPaint : Paint() {
         private var current = 0
         private var hasColor = false
 
         init {
-            isFilterBitmap = false
-            isAntiAlias = false
+            isFilterBitmap = true
+            isAntiAlias = true
         }
 
         fun tint(color: Int, alpha: Double): Paint {
@@ -261,7 +258,8 @@ class GameView(
             if (!hasColor || opaque != current) {
                 current = opaque
                 hasColor = true
-                colorFilter = PorterDuffColorFilter(opaque, PorterDuff.Mode.SRC_IN)
+                // MULTIPLY keeps the light and shade of the white art.
+                colorFilter = PorterDuffColorFilter(opaque, PorterDuff.Mode.MULTIPLY)
             }
             this.alpha = (alpha.coerceIn(0.0, 1.0) * 255).roundToInt()
             return this
@@ -299,8 +297,8 @@ class GameView(
                 height = 2.0,
             )
         }
-        val cw = cloudTexture.width * Tune.PIXEL
-        val ch = cloudTexture.height * Tune.PIXEL
+        val cw = CuteArt.artWidth(cloudTexture) * Tune.PIXEL
+        val ch = CuteArt.artHeight(cloudTexture) * Tune.PIXEL
         for (i in 0 until 4) {
             val cx = sceneW * i / 4 + Random.nextDouble(0.0, 80.0)
             val cy = sceneH * Random.nextDouble(0.6, 0.85)
@@ -561,8 +559,8 @@ class GameView(
 
     /** Hit box, from the sprite without its outline (same size as on iOS). */
     private fun dinoBox(): Box {
-        val w = (dinoBitmap.width - 2) * Tune.PIXEL
-        val h = (dinoBitmap.height - 2) * Tune.PIXEL
+        val w = (CuteArt.artWidth(dinoBitmap) - 2) * Tune.PIXEL
+        val h = (CuteArt.artHeight(dinoBitmap) - 2) * Tune.PIXEL
         return Box(dinoX - w / 2, groundY + altitude, w, h)
     }
 
@@ -603,11 +601,11 @@ class GameView(
         val maxCount = if (meters < 150) 1 else if (meters < 600) 2 else 3
         val count = 1 + (rng.unit() * maxCount).toInt()
         val texture = if (rng.chance(0.4)) cactusTextures[1] else cactusTextures[0]
-        val w = texture.width * Tune.PIXEL
-        val h = texture.height * Tune.PIXEL
+        val w = CuteArt.artWidth(texture) * Tune.PIXEL
+        val h = CuteArt.artHeight(texture) * Tune.PIXEL
         if (asMeteor) {
-            val rw = (rockTexture.width - 2) * Tune.PIXEL
-            val rh = (rockTexture.height - 2) * Tune.PIXEL
+            val rw = (CuteArt.artWidth(rockTexture) - 2) * Tune.PIXEL
+            val rh = (CuteArt.artHeight(rockTexture) - 2) * Tune.PIXEL
             val rock = Entity(Kind.ROCK, listOf(rockTexture), 1.0, x + maxOf(0.0, (w - rw) / 2), groundY, rw, rh, clock)
             rock.landed = false
             entities += rock
@@ -621,11 +619,11 @@ class GameView(
 
     /** Low birds must be jumped, mid birds ducked (or jumped), high birds only hit you mid-air. */
     private fun spawnBird(x: Double): Double {
-        val dinoHeight = dinoTextures.jump.height * Tune.PIXEL
+        val dinoHeight = (CuteArt.artHeight(dinoTextures.jump) - 2) * Tune.PIXEL
         val altitudes = listOf(dinoHeight * 0.15, dinoHeight * 0.65, dinoHeight * 1.5)
         val pick = min(altitudes.size - 1, (rng.unit() * altitudes.size).toInt())
-        val w = birdFrames[0].width * Tune.PIXEL
-        val h = birdFrames[0].height * Tune.PIXEL
+        val w = CuteArt.artWidth(birdFrames[0]) * Tune.PIXEL
+        val h = CuteArt.artHeight(birdFrames[0]) * Tune.PIXEL
         entities += Entity(Kind.BIRD, birdFrames, 0.18, x, groundY + altitudes[pick], w, h, clock)
         return w
     }
@@ -633,8 +631,8 @@ class GameView(
     private fun spawnOrb(x: Double, high: Boolean) {
         val gold = eventRng.chance(Tune.GOLD_ORB_CHANCE)
         val texture = if (gold) goldOrbTexture else orbTexture
-        val w = texture.width * Tune.PIXEL
-        val h = texture.height * Tune.PIXEL
+        val w = CuteArt.artWidth(texture) * Tune.PIXEL
+        val h = CuteArt.artHeight(texture) * Tune.PIXEL
         val orb = Entity(Kind.ORB, listOf(texture), 1.0, x, groundY + (if (high) 95 else 14), w, h, clock)
         orb.gold = gold
         entities += orb
