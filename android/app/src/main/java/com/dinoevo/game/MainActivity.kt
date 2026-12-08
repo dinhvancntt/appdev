@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.window.OnBackInvokedDispatcher
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -45,7 +46,21 @@ class MainActivity : Activity() {
         }
         root = FrameLayout(this).apply { setBackgroundColor(Palette.sky) }
         setContentView(root)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Android 13+ (and always on Android 16) sends Back here instead of onBackPressed.
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                handleBack()
+            }
+        }
+        // Re-show the open menu once ads are ready, so it gets its banner.
+        Ads.onReady = { if (screen == Screen.HOME) showHome() else if (screen == Screen.EVOLUTION) showEvolution() }
         showHome()
+        Ads.init(this)
+    }
+
+    override fun onDestroy() {
+        Ads.onReady = null
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -67,13 +82,10 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (screen == Screen.HOME) {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        } else {
-            showHome()
-        }
+    override fun onBackPressed() = handleBack()
+
+    private fun handleBack() {
+        if (screen == Screen.HOME) finish() else showHome()
     }
 
     @Suppress("DEPRECATION")
@@ -141,6 +153,13 @@ class MainActivity : Activity() {
                 sound.text = soundLabel()
             }
             addView(sound)
+            if (Ads.privacyOptionsRequired) {
+                addView(text("🔒 Quyền riêng tư & quảng cáo", 12f, mono).apply {
+                    setPadding(0, dp(8), 0, dp(4))
+                    gravity = Gravity.CENTER
+                    setOnClickListener { Ads.showPrivacyOptions(this@MainActivity) }
+                })
+            }
         }
 
         val row = LinearLayout(this).apply {
@@ -152,7 +171,7 @@ class MainActivity : Activity() {
                 leftMargin = dp(48)
             })
         }
-        root.addView(centeredScroll(row))
+        root.addView(withBanner(centeredScroll(row)))
     }
 
     private fun soundLabel() = if (Sound.muted) "🔇 Âm thanh: TẮT" else "🔊 Âm thanh: BẬT"
@@ -203,7 +222,7 @@ class MainActivity : Activity() {
             addView(header)
             addView(scroller, spaced(12))
         }
-        root.addView(ScrollView(this).apply { addView(content) })
+        root.addView(withBanner(ScrollView(this).apply { addView(content) }))
     }
 
     private fun speciesCard(species: Species): View {
@@ -275,6 +294,7 @@ class MainActivity : Activity() {
     private fun showResult(result: RunResult, summary: GameStore.RunSummary) {
         val isDaily = result.config.mode is RunMode.Daily
         val canRetry = if (isDaily) store.dailyAttemptsLeft > 0 else true
+        Ads.runFinished()
 
         val card = column(Gravity.CENTER_HORIZONTAL).apply {
             setPadding(dp(24), dp(20), dp(24), dp(20))
@@ -288,12 +308,17 @@ class MainActivity : Activity() {
             addView(text("🌵 ${result.cactiPassed}   🐦 ${result.birdsPassed}   ☄ ${result.rocksPassed}   🧬 +${summary.dnaEarned}", 16f, mono))
             if (result.goldOrbs > 0) addView(text("✨ ${result.goldOrbs} orb vàng", 13f, mono), spaced(4))
             summary.dailyBest?.let { addView(text("Tốt nhất hôm nay: $it m", 13f, mono), spaced(4)) }
+            if (summary.dnaEarned > 0 && Ads.rewardedAvailable) {
+                addView(rewardButton(summary.dnaEarned), spaced(12))
+            }
 
             val buttons = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 if (canRetry) {
-                    addView(pillButton("CHƠI LẠI", filled = true, enabled = true) { retry(result.config) })
+                    addView(pillButton("CHƠI LẠI", filled = true, enabled = true) {
+                        Ads.maybeShowInterstitial(this@MainActivity) { retry(result.config) }
+                    })
                 }
                 addView(
                     pillButton("↗ Chia sẻ", filled = false, enabled = true) { share(shareText(result, summary)) },
@@ -302,7 +327,9 @@ class MainActivity : Activity() {
                     },
                 )
                 addView(
-                    pillButton("MENU", filled = false, enabled = true) { showHome() },
+                    pillButton("MENU", filled = false, enabled = true) {
+                        Ads.maybeShowInterstitial(this@MainActivity) { showHome() }
+                    },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         leftMargin = dp(12)
                     },
@@ -324,6 +351,40 @@ class MainActivity : Activity() {
             ))
         }
         root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    /** "Watch an ad to double your DNA" — pays out only once per run. */
+    private fun rewardButton(earned: Int): View {
+        lateinit var button: TextView
+        button = text("🎬 Xem quảng cáo: x2 DNA (+$earned 🧬)", 14f, monoBold, Palette.ink).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.rgb(255, 214, 92))
+                setStroke(dp(2), Palette.ink)
+            }
+            setOnClickListener {
+                button.isEnabled = false
+                var rewardedNow = false
+                Ads.showRewarded(
+                    this@MainActivity,
+                    onReward = {
+                        rewardedNow = true
+                        store.addBonusDna(earned)
+                    },
+                    onClosed = {
+                        if (rewardedNow) {
+                            button.text = "✓ Đã nhận thêm +$earned 🧬"
+                            button.alpha = 0.7f
+                        } else {
+                            button.visibility = View.GONE
+                        }
+                    },
+                )
+            }
+        }
+        return button
     }
 
     private fun retry(previous: RunConfig) {
@@ -364,6 +425,16 @@ class MainActivity : Activity() {
         if (fillWidth) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
     ).apply { topMargin = dp(top) }
+
+    /** The menu content above a banner ad (when ads are ready and one loads). */
+    private fun withBanner(content: View): View {
+        val banner = Ads.banner(this) ?: return content
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
 
     private fun column(gravity: Int) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL

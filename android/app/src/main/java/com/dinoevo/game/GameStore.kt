@@ -94,6 +94,13 @@ class GameStore(context: Context, private val now: () -> LocalDate = { DailyChal
         return RunSummary(earned, isNewBest, dailyBest)
     }
 
+    /** Extra DNA from watching a rewarded ad on the result screen. */
+    fun addBonusDna(amount: Int) {
+        if (amount <= 0) return
+        dna += amount
+        save()
+    }
+
     // Storage
 
     private fun load() {
