@@ -44,27 +44,27 @@ enum class Species(
     REX(
         "Rex", 0, Ability.BASIC,
         "Khủng long khởi đầu. Không có kỹ năng, dùng cho Thử thách hằng ngày.",
-        rgb(0.33, 0.55, 0.36), rgb(0.62, 0.80, 0.55),
+        rgb(0.30, 0.68, 0.38), rgb(0.72, 0.90, 0.55),
     ),
     RAPTOR(
-        "Raptor", 150, Ability.DOUBLE_JUMP,
+        "Raptor", 200, Ability.DOUBLE_JUMP,
         "Chạm bên phải lần nữa khi đang bay để nhảy thêm lần hai.",
-        rgb(0.30, 0.45, 0.70), rgb(0.62, 0.75, 0.92),
+        rgb(0.22, 0.50, 0.85), rgb(0.65, 0.85, 1.00),
     ),
     TRIKE(
-        "Trike", 300, Ability.SMASH,
-        "Va vào xương rồng sẽ húc đổ nó. Hồi chiêu 6 giây.",
-        rgb(0.62, 0.42, 0.30), rgb(0.90, 0.72, 0.55),
+        "Trike", 450, Ability.SMASH,
+        "Va vào xương rồng hoặc đá thiên thạch sẽ húc đổ nó. Hồi chiêu 6 giây.",
+        rgb(0.88, 0.50, 0.25), rgb(1.00, 0.82, 0.55),
     ),
     ANKYLO(
-        "Ankylo", 500, Ability.ARMOR,
+        "Ankylo", 800, Ability.ARMOR,
         "Có thêm 1 mạng mỗi lượt chạy.",
-        rgb(0.45, 0.45, 0.40), rgb(0.75, 0.73, 0.62),
+        rgb(0.35, 0.55, 0.52), rgb(0.75, 0.88, 0.80),
     ),
     PTERO(
-        "Ptero", 800, Ability.GLIDE,
+        "Ptero", 1300, Ability.GLIDE,
         "Giữ bên phải khi đang rơi để lượn chậm xuống.",
-        rgb(0.58, 0.35, 0.58), rgb(0.88, 0.68, 0.85),
+        rgb(0.68, 0.35, 0.78), rgb(0.95, 0.72, 0.92),
     );
 
     /** Saved name, same raw values as the iOS app. */
@@ -88,12 +88,18 @@ data class RunResult(
     val orbsCollected: Int,
     val cactiPassed: Int,
     val birdsPassed: Int,
+    val goldOrbs: Int = 0,
+    val rocksPassed: Int = 0,
 ) {
-    val dnaEarned: Int get() = orbsCollected * DNA_PER_ORB + meters / METERS_PER_DNA
+    val dnaEarned: Int get() = dnaFor(meters, orbsCollected, goldOrbs)
 
     companion object {
-        const val DNA_PER_ORB = 3
-        const val METERS_PER_DNA = 50
+        const val DNA_PER_ORB = 1
+        const val DNA_PER_GOLD_ORB = 5
+        const val METERS_PER_DNA = 100
+
+        fun dnaFor(meters: Int, orbs: Int, goldOrbs: Int): Int =
+            orbs * DNA_PER_ORB + goldOrbs * DNA_PER_GOLD_ORB + meters / METERS_PER_DNA
     }
 }
 

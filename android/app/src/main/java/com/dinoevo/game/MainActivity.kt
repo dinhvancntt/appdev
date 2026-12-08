@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = GameStore(this)
+        Sound.init(this, getSharedPreferences("dinoevo.settings", MODE_PRIVATE).getBoolean("muted", false))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
@@ -51,10 +52,12 @@ class MainActivity : Activity() {
         super.onResume()
         hideSystemBars()
         gameView?.resumeLoop()
+        Sound.setForeground(true)
     }
 
     override fun onPause() {
         gameView?.pauseLoop()
+        Sound.setForeground(false)
         super.onPause()
     }
 
@@ -127,6 +130,17 @@ class MainActivity : Activity() {
                 }
                 addView(share)
             }
+            val sound = text(soundLabel(), 13f, monoBold).apply {
+                setPadding(0, dp(10), 0, dp(4))
+                gravity = Gravity.CENTER
+            }
+            sound.setOnClickListener {
+                val muted = !Sound.muted
+                Sound.setMuted(muted)
+                getSharedPreferences("dinoevo.settings", MODE_PRIVATE).edit().putBoolean("muted", muted).apply()
+                sound.text = soundLabel()
+            }
+            addView(sound)
         }
 
         val row = LinearLayout(this).apply {
@@ -140,6 +154,8 @@ class MainActivity : Activity() {
         }
         root.addView(centeredScroll(row))
     }
+
+    private fun soundLabel() = if (Sound.muted) "🔇 Âm thanh: TẮT" else "🔊 Âm thanh: BẬT"
 
     private fun dailySubtitle(): String {
         val left = store.dailyAttemptsLeft
@@ -268,7 +284,8 @@ class MainActivity : Activity() {
             }
             addView(text(if (summary.isNewBest) "KỶ LỤC MỚI!" else "GAME OVER", 26f, monoBold))
             addView(text("${result.meters} m", 40f, monoBold))
-            addView(text("🌵 ${result.cactiPassed}   🐦 ${result.birdsPassed}   🧬 +${summary.dnaEarned}", 16f, mono))
+            addView(text("🌵 ${result.cactiPassed}   🐦 ${result.birdsPassed}   ☄ ${result.rocksPassed}   🧬 +${summary.dnaEarned}", 16f, mono))
+            if (result.goldOrbs > 0) addView(text("✨ ${result.goldOrbs} orb vàng", 13f, mono), spaced(4))
             summary.dailyBest?.let { addView(text("Tốt nhất hôm nay: $it m", 13f, mono), spaced(4)) }
 
             val buttons = LinearLayout(this@MainActivity).apply {
