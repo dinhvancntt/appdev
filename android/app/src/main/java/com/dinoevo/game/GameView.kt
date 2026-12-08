@@ -150,6 +150,7 @@ class GameView(
     private var clock = 0.0 // game time, stops when the run ends
     private var animTime = 0.0 // real time, always runs
     private var lastBiomeIndex = 0
+    private var lastMilestone = 0
 
     // Dino
     private val outlineColor = rgb(0.10, 0.10, 0.14)
@@ -399,11 +400,20 @@ class GameView(
         checkCollisions()
         spawnAmbient(dt)
 
+        val lines = mutableListOf<String>()
         val biomeIndex = Biome.index(metersExact)
         if (biomeIndex != lastBiomeIndex) {
             lastBiomeIndex = biomeIndex
-            showBanner(Biome.at(metersExact).title)
-            Sound.play(Sfx.BIOME)
+            lines += Biome.at(metersExact).title
+        }
+        val milestone = meters / RunResult.MILESTONE_METERS
+        if (milestone > lastMilestone) {
+            lastMilestone = milestone
+            lines += "🏁 ${milestone * RunResult.MILESTONE_METERS} m · +${RunResult.DNA_PER_MILESTONE} DNA"
+        }
+        if (lines.isNotEmpty()) {
+            showBanner(lines.joinToString("|"))
+            Sound.play(if (lines.last().startsWith("🏁")) Sfx.GOLD else Sfx.BIOME)
         }
     }
 
@@ -1190,7 +1200,9 @@ class GameView(
                 bannerPaint.color = withAlpha(ink, alpha)
                 bannerPaint.textSize = 26f
                 val rise = (1 - min(1.0, t / 0.3)) * 12
-                canvas.drawText(banner, (sceneW / 2).toFloat(), (sceneH * 0.3 + rise).toFloat(), bannerPaint)
+                banner.split("|").forEachIndexed { i, line ->
+                    canvas.drawText(line, (sceneW / 2).toFloat(), (sceneH * 0.3 + rise + i * 32).toFloat(), bannerPaint)
+                }
             }
         }
 

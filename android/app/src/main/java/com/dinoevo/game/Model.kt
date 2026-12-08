@@ -96,10 +96,12 @@ data class RunResult(
     companion object {
         const val DNA_PER_ORB = 1
         const val DNA_PER_GOLD_ORB = 5
-        const val METERS_PER_DNA = 100
+        /** Distance only pays at milestones: every full 1000 m gives 2 DNA. */
+        const val MILESTONE_METERS = 1000
+        const val DNA_PER_MILESTONE = 2
 
         fun dnaFor(meters: Int, orbs: Int, goldOrbs: Int): Int =
-            orbs * DNA_PER_ORB + goldOrbs * DNA_PER_GOLD_ORB + meters / METERS_PER_DNA
+            orbs * DNA_PER_ORB + goldOrbs * DNA_PER_GOLD_ORB + (meters / MILESTONE_METERS) * DNA_PER_MILESTONE
     }
 }
 
