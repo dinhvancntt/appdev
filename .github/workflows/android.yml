@@ -41,8 +41,14 @@ jobs:
           path: ~/.android/debug.keystore
           key: dinoevo-debug-keystore
 
+      # Compiler errors are also posted as annotations, so they show on the run page.
       - name: Unit tests
-        run: gradle -p android testDebugUnitTest
+        run: |
+          set -o pipefail
+          gradle -p android testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/test.log" || {
+            grep -E '^e: |error:|FAILED' "$RUNNER_TEMP/test.log" | head -20 | sed 's/^/::error::/'
+            exit 1
+          }
 
       - name: Build APK
         run: gradle -p android assembleDebug
