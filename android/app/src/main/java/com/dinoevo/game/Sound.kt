@@ -26,7 +26,9 @@ enum class Sfx { JUMP, JUMP2, ORB, GOLD, HIT, DIE, SMASH, WHISTLE, BOOM, BIOME }
  */
 object Sound {
     private const val RATE = 22050
-    private const val MUSIC_VOLUME = 0.4f
+    /** Full volume while a run is going, quiet background in menus. */
+    private const val MUSIC_RUN_VOLUME = 0.85f
+    private const val MUSIC_MENU_VOLUME = 0.3f
     private const val SFX_VOLUME = 0.8f
 
     private var soundPool: SoundPool? = null
@@ -34,6 +36,7 @@ object Sound {
     private var music: MediaPlayer? = null
     private var started = false
     private var foreground = false
+    private var running = false
 
     var muted = false
         private set
@@ -73,7 +76,6 @@ object Sound {
                 )
                 setDataSource(musicFile.path)
                 isLooping = true
-                setVolume(MUSIC_VOLUME, MUSIC_VOLUME)
                 prepare()
             }
         } catch (e: Exception) {
@@ -101,9 +103,28 @@ object Sound {
         updateMusic()
     }
 
+    /**
+     * Call with true when a run starts (the track restarts from the top at full
+     * volume) and false when it ends or the player leaves (quiet menu volume).
+     */
+    fun setRunning(value: Boolean) {
+        val restart = value && !running
+        running = value
+        if (restart) {
+            try {
+                music?.seekTo(0)
+            } catch (e: IllegalStateException) {
+                // Player not ready; ignore.
+            }
+        }
+        updateMusic()
+    }
+
     private fun updateMusic() {
         val player = music ?: return
         try {
+            val volume = if (running) MUSIC_RUN_VOLUME else MUSIC_MENU_VOLUME
+            player.setVolume(volume, volume)
             if (foreground && !muted) {
                 if (!player.isPlaying) player.start()
             } else if (player.isPlaying) {
@@ -202,8 +223,11 @@ object Sound {
         fun mix(a: FloatArray, b: FloatArray): FloatArray =
             FloatArray(maxOf(a.size, b.size)) { i -> a.getOrElse(i) { 0f } + b.getOrElse(i) { 0f } }
 
-        // Music: 8 bars of eighth notes at 150 bpm, A minor. -1 is a rest.
+        // Running music: 16 bars of eighth notes at 160 bpm in A minor (~24 s loop).
+        // Part A is the verse, part B a higher, busier chorus. -1 is a rest.
+        private const val BPM = 160
         private val melody = intArrayOf(
+            // A
             69, 72, 76, 72, 69, 72, 76, 79, // Am
             65, 69, 72, 69, 65, 69, 72, 76, // F
             64, 67, 72, 67, 64, 67, 72, 74, // C
@@ -212,66 +236,117 @@ object Sound {
             77, 76, 72, 69, 72, -1, 69, -1, // F
             67, 72, 76, 79, 76, 72, 67, 72, // C
             71, 68, 64, 68, 71, 74, 76, -1, // E
+            // B
+            81, -1, 79, 76, 79, -1, 76, 74, // Am
+            72, 74, 76, 77, 76, 74, 72, -1, // F
+            74, -1, 71, 67, 71, 74, 79, 77, // G
+            76, -1, 72, 67, 72, 76, 79, -1, // C
+            81, 79, 76, 72, 76, 79, 81, 84, // Am
+            81, 77, 72, 77, 81, -1, 77, -1, // F
+            79, 74, 71, 74, 79, 83, 86, 83, // G
+            80, 76, 71, 68, 71, 76, 80, -1, // E
         )
-        private val bassRoots = intArrayOf(45, 41, 48, 43, 45, 41, 48, 40)
+
+        // One chord per bar: root (MIDI) and whether it is minor.
+        private val chordRoots = intArrayOf(
+            45, 41, 48, 43, 45, 41, 48, 40,
+            45, 41, 43, 48, 45, 41, 43, 40,
+        )
+        private val chordMinor = booleanArrayOf(
+            true, false, false, false, true, false, false, false,
+            true, false, false, false, true, false, false, false,
+        )
 
         fun music(): FloatArray {
-            val step = (60.0 / 150 / 2 * RATE).toInt()
+            val step = (60.0 / BPM / 2 * RATE).toInt()
+            val half = step / 2
             val out = FloatArray(step * melody.size)
             val random = Random(42)
+            val bars = melody.size / 8
+
+            fun hit(start: Int, seconds: Double, gen: (k: Int, t: Double) -> Double) {
+                val len = (seconds * RATE).toInt()
+                for (k in 0 until len) {
+                    val i = start + k
+                    if (i >= out.size) break
+                    out[i] += gen(k, k.toDouble() / len).toFloat()
+                }
+            }
 
             for ((i, note) in melody.withIndex()) {
                 val start = i * step
+                val bar = i / 8
                 val inBar = i % 8
+                val chorus = bar >= bars / 2
+                val root = chordRoots[bar]
+                val third = if (chordMinor[bar]) 3 else 4
 
+                // Lead: 25% pulse, a little brighter in the chorus.
                 if (note >= 0) {
                     val f = freq(note)
+                    val level = if (chorus) 0.17 else 0.15
                     var phase = 0.0
                     for (k in 0 until step) {
                         phase += f / RATE
                         val t = k.toDouble() / step
                         val env = (if (k < 100) k / 100.0 else 1.0) * (0.55 + 0.45 * exp(-4 * t)) * (if (t > 0.85) (1 - t) / 0.15 else 1.0)
-                        out[start + k] += (square(phase, 0.25) * 0.15 * env).toFloat()
+                        out[start + k] += (square(phase, 0.25) * level * env).toFloat()
                     }
                 }
 
-                val bass = freq(bassRoots[i / 8] + if (inBar % 2 == 0) 0 else 12)
+                // Bass: driving root / octave eighths on a triangle wave.
+                val bass = freq(root + if (inBar % 2 == 0) 0 else 12)
                 var bassPhase = 0.0
                 for (k in 0 until step) {
                     bassPhase += bass / RATE
                     val t = k.toDouble() / step
                     val env = if (t > 0.8) (1 - t) / 0.2 else 1.0
-                    out[start + k] += (triangle(bassPhase) * 0.22 * env).toFloat()
+                    out[start + k] += (triangle(bassPhase) * 0.24 * env).toFloat()
                 }
 
-                when (inBar) {
-                    0, 4 -> { // kick
-                        val len = (0.12 * RATE).toInt()
-                        var phase = 0.0
-                        for (k in 0 until len) {
-                            val t = k.toDouble() / len
-                            phase += lerp(130.0, 40.0, t) / RATE
-                            out[start + k] += (sin(2 * PI * phase) * 0.4 * (1 - t)).toFloat()
-                        }
-                    }
-                    2, 6 -> { // snare
-                        val len = (0.09 * RATE).toInt()
-                        for (k in 0 until len) {
-                            val t = k.toDouble() / len
-                            out[start + k] += (random.nextDouble(-1.0, 1.0) * 0.1 * (1 - t) * (1 - t)).toFloat()
-                        }
+                // Arpeggio: quiet 12.5% pulse sixteenths cycling through the chord.
+                val chord = intArrayOf(root + 24, root + 24 + third, root + 31, root + 36)
+                for (h in 0..1) {
+                    val f = freq(chord[(inBar * 2 + h) % chord.size])
+                    val level = if (chorus) 0.06 else 0.04
+                    var phase = 0.0
+                    hit(start + h * half, half.toDouble() / RATE) { _, t ->
+                        phase += f / RATE
+                        square(phase, 0.125) * level * exp(-5 * t)
                     }
                 }
-                if (inBar % 2 == 1) { // hi-hat
-                    val len = (0.025 * RATE).toInt()
-                    for (k in 0 until len) {
-                        out[start + k] += (random.nextDouble(-1.0, 1.0) * 0.045 * (1 - k.toDouble() / len)).toFloat()
+
+                // Drums. Kick on 1 and 3 (plus the "and" of 4 in the chorus), snare on 2 and 4.
+                val kick = inBar == 0 || inBar == 4 || (chorus && inBar == 7)
+                if (kick) {
+                    var phase = 0.0
+                    hit(start, 0.12) { _, t ->
+                        phase += lerp(130.0, 40.0, t) / RATE
+                        sin(2 * PI * phase) * 0.45 * (1 - t)
                     }
+                }
+                if (inBar == 2 || inBar == 6) {
+                    hit(start, 0.1) { _, t -> random.nextDouble(-1.0, 1.0) * 0.13 * (1 - t) * (1 - t) }
+                }
+                // Snare roll leading into each new section.
+                if ((bar == bars / 2 - 1 || bar == bars - 1) && inBar >= 4) {
+                    for (h in 0..1) {
+                        hit(start + h * half, 0.05) { _, t -> random.nextDouble(-1.0, 1.0) * 0.09 * (1 - t) }
+                    }
+                }
+                // Hi-hat: off-beats in the verse, every eighth in the chorus.
+                if (chorus || inBar % 2 == 1) {
+                    hit(start, 0.025) { _, t -> random.nextDouble(-1.0, 1.0) * 0.05 * (1 - t) }
+                }
+                // Crash at the top of each section.
+                if (inBar == 0 && (bar == 0 || bar == bars / 2)) {
+                    hit(start, 0.6) { _, t -> random.nextDouble(-1.0, 1.0) * 0.08 * (1 - t) * (1 - t) }
                 }
             }
 
+            // Normalize so the music is as loud as the effects.
             val peak = out.maxOf { abs(it) }
-            if (peak > 0.9f) {
+            if (peak > 0f) {
                 val scale = 0.9f / peak
                 for (i in out.indices) out[i] *= scale
             }

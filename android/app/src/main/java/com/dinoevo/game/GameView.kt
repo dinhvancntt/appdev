@@ -834,6 +834,7 @@ class GameView(
         setPose(Pose.DEAD)
         haptic(HapticFeedbackConstants.LONG_PRESS)
         Sound.play(Sfx.DIE)
+        Sound.setRunning(false)
         shake(0.4, 8.0)
 
         val result = RunResult(config, meters, orbsCollected, cactiPassed, birdsPassed, goldOrbs, rocksPassed)

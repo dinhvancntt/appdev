@@ -269,6 +269,7 @@ class MainActivity : Activity() {
             leftMargin = dp(24)
             topMargin = dp(12)
         })
+        Sound.setRunning(true)
     }
 
     private fun showResult(result: RunResult, summary: GameStore.RunSummary) {
@@ -343,6 +344,7 @@ class MainActivity : Activity() {
 
     private fun clearGame() {
         gameView?.pauseLoop()
+        Sound.setRunning(false)
         gameView = null
     }
 
